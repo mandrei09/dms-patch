@@ -70,6 +70,13 @@ LAUNCHER_SRC="$REPO/root/usr/local/bin/dms-greeter-launch"
 if [ -f "$LAUNCHER_SRC" ] && ! cmp -s "$LAUNCHER_SRC" "$LAUNCHER"; then
     add "dms-greeter-launch differs from the dms-patch copy (install: $REPO/install.sh --root)"
 fi
+# DMS's own greeter/autologin settings rewrite /etc/greetd/config.toml with the
+# stock `dms-greeter --command hyprland` line (2026-11-09), dropping the launcher:
+# logout then lands on a dead login screen. Fix: pkexec dms-greetd-repair
+if [ -x "$LAUNCHER" ] && [ -r /etc/greetd/config.toml ] \
+   && ! sed -n '/^\[default_session\]/,/^\[/p' /etc/greetd/config.toml | grep -q '^command *=.*dms-greeter-launch.*-C '; then
+    add "greetd default_session no longer uses dms-greeter-launch -C (logout -> black screen); run: pkexec dms-greetd-repair"
+fi
 if [ -x /usr/bin/dms-greeter ] && command -v dms-greeter-launch-check >/dev/null 2>&1; then
     key=$(stat -c '%n %Y %s' /usr/bin/dms-greeter "$LAUNCHER" 2>/dev/null; pkg_ver hyprland /usr/bin/Hyprland)
     if [ "$(cat "$OUT_DIR/greeter-launch.key" 2>/dev/null)" != "$key" ]; then

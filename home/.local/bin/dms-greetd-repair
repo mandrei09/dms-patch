@@ -1,0 +1,20 @@
+#!/bin/sh
+# Restore greetd's default_session line from root/etc/greetd/config.toml while
+# keeping any [initial_session] (autologin) block. DMS's greeter/autologin
+# settings rewrite config.toml with the stock `dms-greeter --command hyprland`
+# line, which hands Hyprland < 0.57 a Lua config: logging out then lands on a
+# dead login screen. dms-update-check flags it. Run: pkexec dms-greetd-repair
+set -eu
+REPO=$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)
+SRC="$REPO/root/etc/greetd/config.toml"
+CFG=/etc/greetd/config.toml
+[ -r "$SRC" ] || { echo "missing $SRC" >&2; exit 1; }
+cp -a "$CFG" "$CFG.backup-$(date +%Y%m%d-%H%M%S)"
+tmp=$(mktemp)
+cat "$SRC" > "$tmp"
+awk '/^\[/{p=($0=="[initial_session]")} p' "$CFG" > "$tmp.init"
+if [ -s "$tmp.init" ]; then printf '\n' >> "$tmp"; cat "$tmp.init" >> "$tmp"; fi
+install -m644 "$tmp" "$CFG"
+rm -f "$tmp" "$tmp.init"
+install -m755 "$REPO/root/usr/local/bin/dms-greeter-launch" /usr/local/bin/dms-greeter-launch
+grep -E '^\[|^command|^user' "$CFG"
