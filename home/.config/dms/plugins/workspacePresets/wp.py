@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Workspace presets for Hyprland: lay out a set of apps across workspaces.
+"""Workspace presets for Hyprland and niri: lay out a set of apps across workspaces.
 
     wp.py list          JSON of the presets (for the DMS `wp` launcher plugin)
     wp.py apply NAME    lay preset NAME out
 
 Presets live in ~/.config/dms/workspace-presets.json. Each app
 has a `cmd` and a `class` regex (plus an optional `title` regex), matched
-case-insensitively against `hyprctl clients`.
+case-insensitively against `hyprctl clients` (Hyprland) or the window
+app_id/title from `niri msg windows` (niri).
+
+The compositor is picked from the environment: a live $NIRI_SOCKET means
+niri, otherwise Hyprland. On niri a "group" is a tabbed column, and workspace N is
+the Nth workspace (by index) on the focused output.
 
 Workspaces are filled in order: switch to the workspace, then bring in its
 apps one at a time (an already-open matching window is moved in, a missing
@@ -27,7 +32,7 @@ import subprocess
 import sys
 import time
 
-CONFIG = os.path.expanduser("~/.config/dms/workspace-presets.json")
+CONFIG = os.environ.get("WP_CONFIG") or os.path.expanduser("~/.config/dms/workspace-presets.json")
 DEFAULT_TIMEOUT = 20
 
 
@@ -172,17 +177,11 @@ def group(addrs):
         dispatch("focuswindow", "address:" + leader)
 
 
-def apply(name):
-    preset = next((p for p in load() if p["name"].lower() == name.lower()), None)
-    if not preset:
-        notify(f"No preset named “{name}”", "critical")
-        return 1
-
+def apply_hypr(preset, missing):
     active = hypr_json("activewindow") or {}
     active_ws = (hypr_json("activeworkspace") or {}).get("id")
 
     claimed = set()
-    missing = []
     for ws in preset["workspaces"]:
         fill_workspace(ws, claimed, missing)
 
@@ -190,6 +189,181 @@ def apply(name):
         dispatch("focuswindow", "address:" + active["address"])
     elif active_ws is not None:
         dispatch("workspace", str(active_ws))
+
+
+# ---------------------------------------------------------------- niri ----
+#
+# Differences from Hyprland that shape this half:
+# - workspaces are dynamic and addressed by index per output; an emptied,
+#   unfocused workspace disappears and shifts the indices after it, so the
+#   target is remembered by its stable id and turned into an index right
+#   before every move;
+# - moving a window moves only that window (never its column), so there is no
+#   "foreign group drags along" problem when moving;
+# - a group is a column in tabbed display: windows are brought next to the
+#   leader's column and consumed into it.
+
+def niri_json(*what):
+    out = subprocess.run(["niri", "msg", "--json", *what], capture_output=True, text=True).stdout
+    try:
+        return json.loads(out or "null")
+    except json.JSONDecodeError:
+        return None
+
+
+def niri(*args):
+    if DEBUG:
+        with open(DEBUG, "a") as f:
+            f.write(f"{time.monotonic():.2f} niri {' '.join(args)}\n")
+    subprocess.run(["niri", "msg", "action", *args], capture_output=True)
+
+
+def n_windows():
+    """id -> window, with `class` aliased to app_id so matches() works."""
+    out = {}
+    for w in niri_json("windows") or []:
+        w["class"] = w.get("app_id") or ""
+        out[w["id"]] = w
+    return out
+
+
+def n_workspaces():
+    return {w["id"]: w for w in niri_json("workspaces") or []}
+
+
+def n_focused_ws():
+    return next((w for w in n_workspaces().values() if w.get("is_focused")), None)
+
+
+def n_col(w):
+    pos = (w.get("layout") or {}).get("pos_in_scrolling_layout")
+    return pos[0] if pos else None
+
+
+def n_column_mates(win, w):
+    return [o for o in win.values() if o["id"] != w["id"] and not o.get("is_floating")
+            and o.get("workspace_id") == w.get("workspace_id") and n_col(o) == n_col(w)]
+
+
+def n_move_to(wid, target_ws):
+    """Move window wid to workspace id target_ws without following it."""
+    win = n_windows().get(wid)
+    wss = n_workspaces()
+    tgt = wss.get(target_ws)
+    if not win or not tgt or win.get("workspace_id") == target_ws:
+        return
+    src = wss.get(win.get("workspace_id"), {})
+    if src.get("output") and tgt.get("output") and src["output"] != tgt["output"]:
+        niri("move-window-to-monitor", "--id", str(wid), tgt["output"])
+        tgt = n_workspaces().get(target_ws, tgt)
+    niri("move-window-to-workspace", "--window-id", str(wid), "--focus", "false", str(tgt["idx"]))
+
+
+def n_wait_for_new(app, seen, claimed):
+    start = time.monotonic()
+    while time.monotonic() - start < app.get("timeout", DEFAULT_TIMEOUT):
+        time.sleep(0.25)
+        hit = next((w for w in n_windows().values() if w["id"] not in seen and w["id"] not in claimed
+                    and not w.get("is_floating") and matches(app, w)), None)
+        if not hit:
+            continue
+        time.sleep(0.6)  # settle: splashes vanish, Electron re-maps
+        if hit["id"] in n_windows():
+            return hit["id"]
+        seen.add(hit["id"])
+    return None
+
+
+def n_group(ids):
+    """Gather ids into the leader's column and show it tabbed."""
+    leader = ids[0]
+    wanted = set(ids)
+    # A leader sharing its column with unrelated windows: split it out first.
+    win = n_windows()
+    if leader in win and any(o["id"] not in wanted for o in n_column_mates(win, win[leader])):
+        niri("consume-or-expel-window-left", "--id", str(leader))
+    for wid in ids[1:]:
+        for _ in range(3):
+            win = n_windows()
+            lead, me = win.get(leader), win.get(wid)
+            if not lead or not me or me.get("is_floating"):
+                break
+            if me.get("workspace_id") == lead.get("workspace_id") and n_col(me) == n_col(lead):
+                break
+            if n_column_mates(win, me):
+                # In a foreign column: expel it into a column of its own.
+                niri("consume-or-expel-window-left", "--id", str(wid))
+                time.sleep(0.05)
+                continue
+            lc, mc = n_col(lead), n_col(me)
+            target = lc if mc < lc else lc + 1
+            if mc != target:
+                niri("focus-window", "--id", str(wid))
+                niri("move-column-to-index", str(target))
+                time.sleep(0.05)
+            niri("consume-or-expel-window-left", "--id", str(wid))
+            time.sleep(0.05)
+    niri("focus-window", "--id", str(leader))
+    niri("set-column-display", "tabbed")
+
+
+def n_fill_workspace(ws, claimed, missing):
+    niri("focus-workspace", str(ws["id"]))
+    target = (n_focused_ws() or {}).get("id")
+    wanted_group = ws.get("group")
+    ids = []
+    for app in ws["apps"]:
+        current = n_windows()
+        hit = next((w for w in current.values() if w["id"] not in claimed
+                    and not w.get("is_floating") and matches(app, w)), None)
+        if hit:
+            wid = hit["id"]
+        else:
+            spawn(app["cmd"])
+            wid = n_wait_for_new(app, set(current), claimed)
+            if not wid:
+                missing.append(app.get("name", app["cmd"][0]))
+                continue
+        if target is not None:
+            n_move_to(wid, target)
+        claimed.add(wid)
+        ids.append(wid)
+        if wanted_group and len(ids) > 1:
+            n_group(ids)
+        # Back on the target, in case a move or group changed focus.
+        if target is not None and (n_focused_ws() or {}).get("id") != target:
+            idx = n_workspaces().get(target, {}).get("idx")
+            if idx:
+                niri("focus-workspace", str(idx))
+
+
+def apply_niri(preset, missing):
+    active = niri_json("focused-window") or {}
+    active_ws = (n_focused_ws() or {}).get("id")
+
+    claimed = set()
+    for ws in preset["workspaces"]:
+        n_fill_workspace(ws, claimed, missing)
+
+    if active.get("id") in n_windows():
+        niri("focus-window", "--id", str(active["id"]))
+    elif active_ws is not None:
+        idx = n_workspaces().get(active_ws, {}).get("idx")
+        if idx:
+            niri("focus-workspace", str(idx))
+
+
+def apply(name):
+    preset = next((p for p in load() if p["name"].lower() == name.lower()), None)
+    if not preset:
+        notify(f"No preset named “{name}”", "critical")
+        return 1
+
+    missing = []
+    # A NIRI_SOCKET left in the systemd user env by an earlier niri session
+    # must not win under Hyprland: the socket file goes away when niri exits.
+    on_niri = os.path.exists(os.environ.get("NIRI_SOCKET") or "/nonexistent")
+    (apply_niri if on_niri else apply_hypr)(preset, missing)
 
     if missing:
         notify(f"{preset['name']}: no window appeared for " + ", ".join(missing), "critical")

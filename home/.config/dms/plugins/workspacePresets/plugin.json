@@ -1,7 +1,7 @@
 {
     "id": "workspacePresets",
     "name": "Workspace Presets",
-    "description": "Lay out a work context across Hyprland workspaces: launches or reuses each app, moves it to its workspace and groups it into tabs. Presets live in ~/.config/DankMaterialShell/workspace-presets.json.",
+    "description": "Lay out a work context across Hyprland or niri workspaces: launches or reuses each app, moves it to its workspace and groups it into tabs (a tabbed column on niri). Presets live in ~/.config/DankMaterialShell/workspace-presets.json.",
     "version": "1.0.0",
     "author": "local",
     "icon": "view_quilt",

@@ -87,7 +87,7 @@ feature runs stock.
 - `dms-greeter-launch-check`.
 
 ### Launcher plugins (`home/.config/dms/plugins`)
-- `workspacePresets` (`wp`), `trashActions`, `sshHosts`, `vscodeRecent`, `rgSearch`,
+- `workspacePresets` (`wp`, Hyprland + niri), `trashActions`, `sshHosts`, `vscodeRecent`, `rgSearch`,
   `dockerLauncher`, `guidGenerator`.
 - Dev tools `devB64`, `devJwt`, `devTs` and `devUrl`, with shared code in `_devtools-common`.
 - `patches/dockerManager.patch` adapts the third-party dockerManager plugin to
