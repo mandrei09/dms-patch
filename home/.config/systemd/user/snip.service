@@ -2,7 +2,9 @@
 Description=Snipping Tool overlay, Super+Shift+S (quickshell)
 PartOf=graphical-session.target
 After=graphical-session.target hypr-monitor-watch.service
-ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+# Either compositor (| = OR): niri pulls it in via niri.service.d/session.conf.
+ConditionEnvironment=|HYPRLAND_INSTANCE_SIGNATURE
+ConditionEnvironment=|NIRI_SOCKET
 StartLimitIntervalSec=0
 
 [Service]

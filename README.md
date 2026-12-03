@@ -108,7 +108,7 @@ launcher-icons: the DMS launcher's generic folder/file icons).
 
 ### Overlays (`home/.config/quickshell`)
 - `altswitcher`: Alt+Tab with live thumbnails.
-- `snip`: Super+Shift+S snipping overlay with satty editing and OCR (`snip-done`).
+- `snip`: Super+Shift+S snipping overlay with satty editing and OCR (`snip-done`). Runs under Hyprland and niri; on niri the window list comes from `snip-niri-state` and the binds call `qs -c snip ipc call snip open`.
 
 ## Distro differences
 

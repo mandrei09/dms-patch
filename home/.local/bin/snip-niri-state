@@ -1,0 +1,140 @@
+#!/usr/bin/env /usr/bin/python3
+"""Print niri's focused output + its visible windows in the shape snip's
+loadWindows() expects from `hyprctl -j monitors` / `hyprctl -j clients`:
+  {"monitors": [ {id, name, focused, x, y, scale, activeWorkspace, specialWorkspace} ],
+   "clients":  [ {mapped, hidden, monitor, workspace, at, size, fullscreen,
+                  floating, focusHistoryID} ]}
+
+niri's IPC gives screen positions only for FLOATING windows. Tiled ones carry
+their column/row index and size but not where the strip is scrolled, so the
+layout is rebuilt here: columns left to right with `gaps` between them, the
+work area from the DMS bar (exclusive zone), and -- when the columns are
+wider than the screen -- the view anchored so the focused column is fully
+visible (what niri guarantees). With niri-window-fit sizing new columns to
+the free space, the columns usually fit and the result is exact.
+Tabbed columns: only one window per column is drawn; it is the focused one
+if the column holds focus, otherwise the most recently focused.
+"""
+import json, os, subprocess, sys
+
+GAP = 8  # layout { gaps } in ~/.config/niri/config.kdl
+
+
+def niri(*args):
+    return json.loads(subprocess.run(["niri", "msg", "-j", *args],
+                                     capture_output=True, text=True, check=True).stdout)
+
+
+def bar_side():
+    """0 top, 1 bottom, 2 left, 3 right (DMS barConfigs[].position)."""
+    try:
+        with open(os.path.expanduser("~/.config/dms/settings.json")) as f:
+            for b in json.load(f).get("barConfigs", []):
+                if b.get("enabled", True) and not b.get("autoHide"):
+                    return b.get("position", 0)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def ts(w):
+    t = w.get("focus_timestamp") or {}
+    return (t.get("secs", 0), t.get("nanos", 0))
+
+
+def main():
+    out = niri("focused-output")
+    lg = out["logical"]
+    W, H = lg["width"], lg["height"]
+    ws = next(w for w in niri("workspaces") if w["is_active"] and w["output"] == out["name"])
+    wins = [w for w in niri("windows") if w["workspace_id"] == ws["id"]]
+
+    tiled = [w for w in wins if not w["is_floating"] and w["layout"].get("pos_in_scrolling_layout")]
+    # Work area: a full-height tile is (work height - 2 gaps). Without one,
+    # fall back to the whole output minus nothing.
+    full_h = max((w["layout"]["tile_size"][1] for w in tiled), default=H - 2 * GAP)
+    work_h = min(H, full_h + 2 * GAP)
+    strut = H - work_h
+    side = bar_side()
+    top = strut if side == 0 else 0
+    left, work_w = 0, W
+    if side in (2, 3):  # vertical bars: strut is horizontal instead
+        top, work_h = 0, H
+        work_w = W - strut
+        left = strut if side == 2 else 0
+
+    # Columns: index -> visible window (tabbed columns show one).
+    cols = {}
+    for w in tiled:
+        c, r = w["layout"]["pos_in_scrolling_layout"]
+        cols.setdefault(c, []).append(w)
+    order = sorted(cols)
+    widths = {c: max(w["layout"]["tile_size"][0] for w in cols[c]) for c in order}
+    total = sum(widths.values()) + GAP * (len(order) + 1)
+
+    x = {}
+    cur = GAP
+    for c in order:
+        x[c] = cur
+        cur += widths[c] + GAP
+    if total > work_w and order:
+        fc = next((w["layout"]["pos_in_scrolling_layout"][0] for w in tiled if w["is_focused"]),
+                  None)
+        if fc is None:
+            fc = max(tiled, key=ts)["layout"]["pos_in_scrolling_layout"][0]
+        # Keep the focused column fully on screen: right edge if it sits to
+        # the right of the screen when laid out from 0, else left edge.
+        shift = 0
+        if x[fc] + widths[fc] + GAP > work_w:
+            shift = x[fc] + widths[fc] + GAP - work_w
+        for c in order:
+            x[c] -= shift
+
+    clients = []
+    rank = sorted(wins, key=ts, reverse=True)
+    hist = {w["id"]: i for i, w in enumerate(rank)}
+    for c in order:
+        col = sorted(cols[c], key=lambda w: w["layout"]["pos_in_scrolling_layout"][1])
+        stacked_h = sum(w["layout"]["tile_size"][1] for w in col) + GAP * (len(col) - 1)
+        tabbed = len(col) > 1 and stacked_h > work_h
+        if tabbed:
+            col = [next((w for w in col if w["is_focused"]), max(col, key=ts))]
+        y = GAP
+        for w in col:
+            lay = w["layout"]
+            ox, oy = lay.get("window_offset_in_tile") or (0, 0)
+            clients.append({
+                "mapped": True, "hidden": False, "monitor": 0,
+                "workspace": {"id": ws["id"]},
+                "at": [lg["x"] + left + x[c] + ox, lg["y"] + top + y + oy],
+                "size": lay["window_size"],
+                "fullscreen": lay["tile_size"][0] >= W and lay["tile_size"][1] >= H,
+                "floating": False, "focusHistoryID": hist[w["id"]],
+            })
+            y += lay["tile_size"][1] + GAP
+
+    for w in wins:
+        if not w["is_floating"]:
+            continue
+        lay = w["layout"]
+        pos = lay.get("tile_pos_in_workspace_view")
+        if not pos:
+            continue
+        ox, oy = lay.get("window_offset_in_tile") or (0, 0)
+        clients.append({
+            "mapped": True, "hidden": False, "monitor": 0,
+            "workspace": {"id": ws["id"]},
+            "at": [lg["x"] + pos[0] + ox, lg["y"] + pos[1] + oy],
+            "size": lay["window_size"], "fullscreen": False,
+            "floating": True, "focusHistoryID": hist[w["id"]],
+        })
+
+    json.dump({"monitors": [{
+        "id": 0, "name": out["name"], "focused": True, "x": lg["x"], "y": lg["y"],
+        "scale": lg["scale"], "activeWorkspace": {"id": ws["id"]},
+        "specialWorkspace": {"id": 0},
+    }], "clients": clients}, sys.stdout)
+
+
+if __name__ == "__main__":
+    main()

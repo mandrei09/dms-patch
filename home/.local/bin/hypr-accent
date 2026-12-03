@@ -132,6 +132,12 @@ if [ -x "$HOME/.local/bin/kitty-accent" ]; then
     "$HOME/.local/bin/kitty-accent" >/dev/null 2>&1 || true
 fi
 
+# niri (second compositor) border/tab colours follow the accent too. niri
+# watches its config includes, so running sessions repaint by themselves.
+if [ -x "$HOME/.local/bin/niri-accent" ]; then
+    "$HOME/.local/bin/niri-accent" >/dev/null 2>&1 || true
+fi
+
 # Starship prompt (directory + git branch) follows the accent too. Writes a
 # generated config; shells pick it up on their next prompt.
 if [ -x "$HOME/.local/bin/starship-accent" ]; then

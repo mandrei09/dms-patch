@@ -28,6 +28,15 @@ ShellRoot {
     id: root
 
     readonly property string runDir: Quickshell.env("XDG_RUNTIME_DIR") + "/snip"
+    // Under niri there is no GlobalShortcut protocol: binds.kdl calls
+    // `qs -c snip ipc call snip open` instead.
+    // The overlay covers the whole screen, so its size IS the screen's logical
+    // size. overlay.width is not used: the no-UI `full` path fires as soon as
+    // the frozen image loads, and under niri that is before the layer surface
+    // has its first configure -- it was still the 500 px default (a 667x667 snip).
+    readonly property real viewW: overlay.screen ? overlay.screen.width : overlay.width
+    readonly property real viewH: overlay.screen ? overlay.screen.height : overlay.height
+    readonly property bool niri: (Quickshell.env("NIRI_SOCKET") || "") !== ""
     readonly property string here: Quickshell.env("HOME") + "/.config/quickshell/snip"
     readonly property real dimOpacity: 0.45
     // Shorter drags than this are treated as a stray click, not a snip.
@@ -68,7 +77,14 @@ ShellRoot {
         root.frozen = root.runDir + "/frozen-" + root.shot + ".png";
         // The focused monitor comes from hyprctl, not Hyprland.focusedMonitor:
         // that is still null for a while after the service starts.
-        freeze.command = ["sh", "-c",
+        // niri: same freeze with niri's focused output; snip-niri-state
+        // prints the window list in hyprctl's shape (positions rebuilt there,
+        // niri's IPC has none for tiled windows).
+        freeze.command = root.niri ? ["sh", "-c",
+            'mkdir -p "$2" && rm -f "$2"/frozen-*.png; '
+            + 'o=$(niri msg -j focused-output | jq -r .name) || exit 1; '
+            + 'grim -o "$o" "$1" || exit 1; "$HOME/.local/bin/snip-niri-state"',
+            "snip", root.frozen, root.runDir] : ["sh", "-c",
             'mkdir -p "$2" && rm -f "$2"/frozen-*.png; m=$(hyprctl -j monitors) || exit 1; '
             + 'grim -o "$(printf %s "$m" | jq -r ".[] | select(.focused) | .name")" "$1" || exit 1; '
             + 'printf \'{"monitors":%s,"clients":%s}\' "$m" "$(hyprctl -j clients)"',
@@ -135,13 +151,13 @@ ShellRoot {
         root.clearSelection();
         root.mode = m;
         if (m === "full")
-            root.capture(0, 0, overlay.width, overlay.height, []);
+            root.capture(0, 0, root.viewW, root.viewH, []);
     }
 
     function capture(x, y, w, h, pts) {
         // Clamp to the screen; window rects can hang off its edges.
         const x0 = Math.max(0, x), y0 = Math.max(0, y);
-        const x1 = Math.min(overlay.width, x + w), y1 = Math.min(overlay.height, y + h);
+        const x1 = Math.min(root.viewW, x + w), y1 = Math.min(root.viewH, y + h);
         if (x1 - x0 < root.minSize || y1 - y0 < root.minSize)
             return;
         const out = root.runDir + "/snip-" + Date.now() + ".png";
