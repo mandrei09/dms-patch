@@ -1,5 +1,5 @@
 [Unit]
-Description=Apply the DMS accent to Hyprland, GTK 4, Satty, Ghostty, tmux, Yazi
+Description=Apply the DMS accent to Hyprland, GTK 4, Satty, kitty, tmux, Yazi
 # Either compositor (| = OR); niri pulls hypr-accent.path via niri.service.d.
 ConditionEnvironment=|HYPRLAND_INSTANCE_SIGNATURE
 ConditionEnvironment=|NIRI_SOCKET

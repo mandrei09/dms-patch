@@ -29,7 +29,7 @@
 #      Force quit, Open .desktop file, Copy launch command, Launch on
 #      workspace…. Submenus drill down in place.
 #  12. The full launcher's sort / category dropdowns no longer close it.
-#  21. Actions that open an app (VS Code, Neovim, Files, Ghostty, Open with…)
+#  21. Actions that open an app (VS Code, Neovim, Files, kitty, Open with…)
 #      show that app's icon, in the actions page and the popup.
 #  20. Apps: one "Uninstall…" for every install source (apt, Flatpak, Snap,
 #      Homebrew, AppImage, /opt, home folder, web apps) via DMS's own dialog.
@@ -1364,8 +1364,8 @@ else:
         ["Open in Neovim", "desktop:nvim|/home/linuxbrew/.linuxbrew/share/icons/hicolor/128x128/apps/nvim.png"],
         ["Show in Files", "desktop:org.gnome.Nautilus"],
         ["Open folder", "desktop:org.gnome.Nautilus"],
-        ["Open in terminal", "desktop:com.mitchellh.ghostty"],
-        ["Open in tmux", "desktop:com.mitchellh.ghostty"],
+        ["Open in terminal", "desktop:kitty"],
+        ["Open in tmux", "desktop:kitty"],
         ["Extract here", "desktop:org.gnome.FileRoller"],
         ["Open .desktop file", "desktop:org.gnome.TextEditor"],
         ["Launch on dGPU", "nvidia-settings"],

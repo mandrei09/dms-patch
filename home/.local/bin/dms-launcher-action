@@ -173,13 +173,13 @@ def do(action, args):
     elif action == "vscode":
         spawn(["code", p])
     elif action == "nvim":
-        # New terminal window (xdg-terminal-exec -> Ghostty +new-window),
+        # New terminal window (xdg-terminal-exec -> kitty),
         # started in the file's folder so LazyVim picks the right project
-        # root. cd inside the shell: Ghostty's single instance ignores
+        # root. cd inside the shell, which works for any terminal
         # --working-directory. nvim is brew's, linked into ~/.local/bin.
         nvim = shutil.which("nvim") or os.path.join(HOME, ".local/bin/nvim")
         # `set title` so the window is named after the file, not "sh".
-        # Own systemd scope: if Ghostty is not running yet, the instance this
+        # Own systemd scope: if the terminal is not running yet, the instance this
         # starts would otherwise live in dms.service's cgroup and die on the
         # next DMS restart.
         scope = ["systemd-run", "--user", "--scope", "--quiet", "--"] if shutil.which("systemd-run") else []

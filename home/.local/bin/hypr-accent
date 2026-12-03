@@ -8,7 +8,7 @@
 #
 # Does nothing unless the colours actually changed (or --force): the DMS files
 # the .path unit watches are rewritten constantly for unrelated reasons, and
-# every pass here regenerates accent.conf and reloads Hyprland, Ghostty and
+# every pass here regenerates accent.conf and reloads Hyprland, kitty and
 # tmux -- that was 40+ config reloads in half an hour.
 set -euo pipefail
 
@@ -120,13 +120,13 @@ if [ -x "$HOME/.local/bin/pulsar-accent" ]; then
     "$HOME/.local/bin/pulsar-accent" >/dev/null 2>&1 || true
 fi
 
-# Ghostty's split divider follows the accent too. Reloads the resident
+# Ghostty (retired 2026-11-09, kept in case it comes back): split divider follows the accent. Reloads the resident
 # instance in place (SIGUSR2), so open windows pick it up.
-if [ -x "$HOME/.local/bin/ghostty-accent" ]; then
+if [ -x "$HOME/.local/bin/ghostty-accent" ] && command -v ghostty >/dev/null; then
     "$HOME/.local/bin/ghostty-accent" >/dev/null 2>&1 || true
 fi
 
-# kitty (second terminal) split divider follows the accent too, same as
+# kitty (the terminal) split divider follows the accent too, same as
 # Ghostty's. Reloads running instances in place (SIGUSR1).
 if [ -x "$HOME/.local/bin/kitty-accent" ]; then
     "$HOME/.local/bin/kitty-accent" >/dev/null 2>&1 || true

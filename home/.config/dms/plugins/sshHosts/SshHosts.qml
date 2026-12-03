@@ -5,7 +5,7 @@ import qs.Services
 
 // `ssh` lists the hosts from ~/.ssh/config, most recently used first;
 // `ssh prod` filters; `ssh user@box` offers to connect to anything not in the
-// config. Enter opens a terminal via xdg-terminal-exec (-> Ghostty new window);
+// config. Enter opens a terminal via xdg-terminal-exec (-> kitty);
 // right-click / Right arrow for VS Code Remote-SSH and copy actions.
 //
 // Replaces the registry sshConnections plugin, which kept its own host list in
