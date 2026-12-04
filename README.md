@@ -70,6 +70,7 @@ feature runs stock.
 | `dms-launcher-patch` | Spotlight: Preview, details pane, word triggers, plugin pre-scoring, extra menu actions (incl. Uninstall for apt/pacman/Flatpak/Snap/Homebrew/AppImage), learned ranking, file-type icons. Assets in `home/.local/share/dms-launcher-patch` |
 | `dms-procs-patch` | Process list fetches all processes, not the top 100 by CPU |
 | `dms-workspace-dedup-patch` | No duplicate workspaces after the boot-time monitor race |
+| `dms-workspace-count-patch` | Window-count badge ("2" for two kitty windows) on the active workspace too, not only inactive ones |
 | `dms-notif-icon-patch` | Notification icons |
 | `dms-lock-notif-filter-patch` | Lock screen shows only critical notifications and those from apps in `~/.config/dms/lock-notifications-allow` |
 | `dms-hyprconf-input-patch` | Mouse/touchpad settings written as hyprlang `hypr/dms/input.conf`. Only needed while Hyprland < 0.57 (Ubuntu); 0.57+ reads DMS's Lua directly |

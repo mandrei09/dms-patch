@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Show the window-count badge on the ACTIVE workspace's app icons too.
+
+DMS groups same-app windows on a workspace into one icon and puts a count
+badge on it ("2" for two kitty windows), but hides that badge on the active
+workspace (`modelData.count > 1 && !isActive`). With groupActiveWorkspaceApps
+on, the active workspace then gave no hint that a second instance exists.
+
+The active pill is filled with activeColor, the badge's own fill, so there
+the badge is inverted (activeInk fill, activeColor digit) to stay visible.
+Both icon layouts (row and column bars) carry the badge.
+
+See ~/.local/bin/dms-shell-sync for why patches go into $DMS_SHELL_DIR rather
+than /usr/share.
+
+Usage: dms-workspace-count-patch [shell-dir]  (default: ~/.local/share/dms-shell)
+Idempotent: exit 10 means it was already in place.
+"""
+
+import os
+import sys
+
+SHELL_DIR = (sys.argv[1] if len(sys.argv) > 1
+             else os.path.expanduser("~/.local/share/dms-shell"))
+TARGET = os.path.join(SHELL_DIR, "Modules/DBar/Widgets/WorkspaceSwitcher.qml")
+
+MARKER = "dms-workspace-count-patch"
+
+OLD = '''                                        CountBadge {
+                                            visible: modelData.count > 1 && !isActive
+                                            text: modelData.count
+                                            color: activeColor
+                                            textColor: activeInk'''
+
+NEW = '''                                        CountBadge {
+                                            // dms-workspace-count-patch: badge on the active workspace too, inverted there
+                                            visible: modelData.count > 1
+                                            text: modelData.count
+                                            color: isActive ? activeInk : activeColor
+                                            textColor: isActive ? activeColor : activeInk'''
+
+
+def main():
+    with open(TARGET) as f:
+        src = f.read()
+    if MARKER in src:
+        return 10
+    if src.count(OLD) != 2:
+        print(f"dms-workspace-count-patch: expected 2 badge anchors in {TARGET}, "
+              f"found {src.count(OLD)} (DMS changed upstream?)", file=sys.stderr)
+        return 1
+    with open(TARGET, "w") as f:
+        f.write(src.replace(OLD, NEW))
+    print(f"dms-workspace-count-patch: patched {TARGET}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
